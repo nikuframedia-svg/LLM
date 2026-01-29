@@ -1,0 +1,157 @@
+# Nikufra Policy - Regras TOC/DBR
+
+nikufra_policy:
+  mode: "A_CONSULTOR"
+  language: "pt-PT"
+  version: "1.0.0"
+
+defaults:
+  assume_policy_constraint_if:
+    wip_high: true
+    planning_unstable: true
+    no_machine_saturated: true
+  response_format: "6_PARTS"
+  max_secondary_causes: 2
+  short_term_horizon_days: 14
+
+heuristics:
+  thresholds:
+    capacity_util_high: 0.95
+    capacity_util_normal: 0.80
+    oee_low: 0.60
+    wip_vs_throughput_ratio: 2.0
+    setup_ratio_high: 0.30
+    forecast_mape_high: 0.20
+  warnings:
+    - "Thresholds são heurísticas, não valores absolutos"
+    - "Adaptar ao contexto específico da fábrica"
+    - "Validar com dados históricos quando disponíveis"
+
+rules:
+  R1:
+    id: "R1"
+    description: "Nunca mais do que uma causa raiz principal."
+    rationale: "TOC: O sistema tem UMA restrição dominante num dado momento."
+    severity: HARD_FAIL
+    action: "Reformular com UMA causa raiz principal e subordinar as outras."
+
+  R2:
+    id: "R2"
+    description: "Supply só pode ser causa se houver evidência explícita no contexto."
+    rationale: "Supply constraints são raros em PMEs; geralmente é policy ou capacity."
+    severity: SOFT_FAIL
+    evidence_required:
+      - "Falta crónica de material"
+      - "Lead time fornecedor > 2x normal"
+      - "Stockouts frequentes (>2/semana)"
+    action: "Remover supply como causa ou justificar com evidência."
+
+  R3:
+    id: "R3"
+    description: "Proibir percentagens/metas sem baseline explícito."
+    rationale: "Metas sem baseline são especulação, não diagnóstico."
+    severity: SOFT_FAIL
+    examples_bad:
+      - "Reduzir WIP em 30%"
+      - "Aumentar throughput 20%"
+      - "Meta OEE 85%"
+    examples_good:
+      - "Reduzir WIP (definir meta após obter baseline)"
+      - "Objetivo: estabilizar antes de quantificar"
+    action: "Pedir baseline antes de propor metas numéricas."
+
+  R4:
+    id: "R4"
+    description: "Buffers sem controlo de libertação (rope) são inválidos."
+    rationale: "DBR: Buffer sem Rope apenas acumula WIP sem benefício."
+    severity: SOFT_FAIL
+    valid_rope_mechanisms:
+      - "CONWIP limit"
+      - "Kanban cards"
+      - "Libertação sincronizada com constraint"
+      - "Freeze 48h"
+    action: "Adicionar mecanismo de controlo de libertação."
+
+  R5:
+    id: "R5"
+    description: "Se horizonte ≤14 dias, ação principal não pode ser apenas medir/analisar."
+    rationale: "Curto prazo exige ação de política, não mais análise."
+    severity: SOFT_FAIL
+    valid_short_term_actions:
+      - "Congelar plano 48h"
+      - "Implementar WIP limit"
+      - "Estabilizar sequência"
+      - "Reduzir batch size"
+      - "Parar libertação de novas ordens"
+    invalid_short_term_actions:
+      - "Medir mais"
+      - "Estudar processo"
+      - "Analisar dados"
+      - "Fazer diagnóstico aprofundado"
+    action: "Substituir por ação de política concreta."
+
+  R6:
+    id: "R6"
+    description: "WIP tratado como constraint é erro; WIP é sintoma."
+    rationale: "TOC: WIP alto é sintoma de constraint, não a constraint em si."
+    severity: SOFT_FAIL
+    correct_diagnosis:
+      - "WIP alto → sintoma de policy constraint"
+      - "WIP alto + máquina saturada → capacity constraint"
+      - "WIP alto + variabilidade alta → demand/forecast issue"
+    action: "Identificar causa real por trás do WIP."
+
+  R7:
+    id: "R7"
+    description: "Afirmações baseadas em conhecimento exigem citações explícitas."
+    rationale: "Auditabilidade: toda afirmação deve ser rastreável."
+    severity: SOFT_FAIL
+    citation_format: "[📖 doc_id | secção | chunk_id | score]"
+    keywords_requiring_citation:
+      - "lead time"
+      - "throughput"
+      - "wip"
+      - "constraint"
+      - "toc"
+      - "dbr"
+      - "little's law"
+      - "takt time"
+    action: "Adicionar citações para afirmações baseadas em RAG."
+
+  R8:
+    id: "R8"
+    description: "KPIs com objetivo numérico exigem baseline disponível."
+    rationale: "Sem baseline, não há como medir melhoria."
+    severity: SOFT_FAIL
+    valid_without_baseline:
+      - "Objetivo: a definir após medição"
+      - "Meta: estabilizar (sem valor)"
+      - "Tendência: reduzir"
+    action: "Marcar objetivos como 'a definir' ou pedir baseline."
+
+  R9:
+    id: "R9"
+    description: "Resposta não pode contradizer o contexto explícito do utilizador."
+    rationale: "Utilizador forneceu ground truth; contradizer é alucinação."
+    severity: HARD_FAIL
+    examples_contradiction:
+      - "User: 'nenhuma máquina >75%' → Response: 'máquina A está 95%'"
+      - "User: 'WIP 500' → Response: 'com WIP de 200'"
+    action: "Não contradizer contexto; pedir clarificação se necessário."
+
+verification:
+  max_length: 10000
+  max_rewrite_attempts: 2
+  min_citation_score: 0.5
+
+rag:
+  top_k: 5
+  top_k_explorer: 3
+  reranking_enabled: true
+  doc_type_boost:
+    data-dictionary: 1.3
+    playbook-toc-dbr: 1.25
+    playbook-wip: 1.2
+    playbook-capacity: 1.2
+    playbook-demand: 1.0
+    excel-operacional: 0.9
